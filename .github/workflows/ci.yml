@@ -1,0 +1,64 @@
+name: CI - Testes Automatizados
+
+on:
+  # Execução automática a cada push enviado ao repositório
+  push:
+    branches:
+      - main
+  # Execução manual pelo botão "Run workflow" na aba Actions
+  workflow_dispatch:
+  # Execução agendada: todos os dias às 12:00 UTC (09:00 horário de Brasília)
+  schedule:
+    - cron: '0 12 * * *'
+
+jobs:
+  testes:
+    name: Executar testes e gerar relatório
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar o repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Executar os testes e gerar o relatório
+        run: npm run test:report
+
+      - name: Publicar o relatório como artefato
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-de-testes
+          path: relatorio-testes/
+          if-no-files-found: error
+
+      - name: Adicionar resumo do relatório à execução
+        if: always()
+        run: |
+          if [ -f relatorio-testes/relatorio.json ]; then
+            node -e "
+              const stats = require('./relatorio-testes/relatorio.json').stats;
+              const fs = require('fs');
+              const linhas = [
+                '## Resumo dos Testes',
+                '',
+                '| Métrica | Valor |',
+                '| --- | --- |',
+                '| Total de testes | ' + stats.tests + ' |',
+                '| Aprovados | ' + stats.passes + ' |',
+                '| Reprovados | ' + stats.failures + ' |',
+                '| Ignorados | ' + stats.pending + ' |',
+                '| Duração (ms) | ' + stats.duration + ' |',
+                ''
+              ];
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, linhas.join('\n'));
+            "
+          fi
